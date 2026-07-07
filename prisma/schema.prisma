@@ -1,0 +1,175 @@
+// Schema de banco de dados derivado das entidades em jogo-metas-patrimonio-schema.json.
+// "Conta" é o login (auth básica/local); representa o grupo inteiro no modo casal/sócios,
+// conforme decisão de produto: 1 login por grupo, com 1 ou 2 Usuario dentro dele.
+// A entidade Localizacao do schema (mapa geolocalizado) é V2 e não é modelada aqui.
+//
+// SQLite não suporta enums nativos no Prisma: campos de enum abaixo sao String,
+// os valores validos estao definidos em src/lib/validation/schemas.ts (zod).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Conta {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  senhaHash    String
+  modoJogo     String    // solo | casal | socios
+  criadoEm     DateTime  @default(now())
+
+  usuarios     Usuario[]
+  dadosNegocio DadosNegocio?
+  metas        Meta[]
+  patrimonios  Patrimonio[]
+  recompensas  Recompensa[]
+  sessoes      Sessao[]
+}
+
+model Sessao {
+  id        String   @id @default(uuid())
+  contaId   String
+  conta     Conta    @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  criadoEm  DateTime @default(now())
+  expiraEm  DateTime
+}
+
+model Usuario {
+  id                         String   @id @default(uuid())
+  contaId                    String
+  conta                      Conta    @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  nome                       String
+  idade                      Int?
+  papel                      String   // comercial | conteudo | operacao | misto
+  tempoDisponivelSemanaHoras Float
+  leadsAbordaveisPorDia      Int
+  tiposConteudoPossiveis     String   // JSON stringified: array<string>
+  rendaMensalMedia           Float?
+  criadoEm                   DateTime @default(now())
+
+  checkIns CheckIn[]
+}
+
+model DadosNegocio {
+  id                      String   @id @default(uuid())
+  contaId                 String   @unique
+  conta                   Conta    @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  nicho                   String?
+  ticketMedio             Float
+  taxaConversaoLeadVenda  Float
+  canalPrincipalAquisicao String   // instagram | indicacao | prospeccao_ativa | trafego_pago | outro
+  cicloMedioVendaDias     Int
+  atualizadoEm            DateTime @updatedAt
+}
+
+model Meta {
+  id            String   @id @default(uuid())
+  contaId       String
+  conta         Conta    @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  valorAlvo     Float
+  mesReferencia String
+  dataInicio    DateTime
+  dataFim       DateTime
+  status        String   @default("em_andamento") // em_andamento | concluida | nao_atingida | encerrada
+  criadoEm      DateTime @default(now())
+
+  trajetoria Trajetoria?
+  revisoes   RevisaoSemanal[]
+
+  @@unique([contaId, mesReferencia])
+}
+
+model Trajetoria {
+  id         String   @id @default(uuid())
+  metaId     String   @unique
+  meta       Meta     @relation(fields: [metaId], references: [id], onDelete: Cascade)
+  geradaPor  String   // ia | manual
+  geradaEm   DateTime @default(now())
+  resumo     String?
+  alertas    String?  // JSON stringified: array<string>
+
+  semanas TrajetoriaSemana[]
+}
+
+model TrajetoriaSemana {
+  id                    String     @id @default(uuid())
+  trajetoriaId          String
+  trajetoria            Trajetoria @relation(fields: [trajetoriaId], references: [id], onDelete: Cascade)
+  numeroSemana          Int
+  dataInicio            DateTime
+  dataFim               DateTime
+  leadsPrevistos        Int
+  conteudosPrevistos    Int
+  postsPrevistos        Int
+  followUpsPrevistos    Int
+  vendasPrevistas       Int
+  responsavelUsuarioId  String     // uuid do Usuario ou 'ambos'
+  justificativaIa       String
+
+  tarefas Tarefa[]
+
+  @@unique([trajetoriaId, numeroSemana])
+}
+
+model Tarefa {
+  id                    String   @id @default(uuid())
+  trajetoriaSemanaId    String
+  trajetoriaSemana      TrajetoriaSemana @relation(fields: [trajetoriaSemanaId], references: [id], onDelete: Cascade)
+  tipo                  String   // lead | conteudo | post | follow_up | venda
+  valorMinimo           Float
+  responsavelUsuarioId  String
+  status                String   @default("pendente") // pendente | parcial | concluida
+
+  checkIns CheckIn[]
+}
+
+model CheckIn {
+  id             String   @id @default(uuid())
+  tarefaId       String
+  tarefa         Tarefa   @relation(fields: [tarefaId], references: [id], onDelete: Cascade)
+  usuarioId      String
+  usuario        Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  data           DateTime
+  valorRealizado Float
+  observacao     String?
+  criadoEm       DateTime @default(now())
+}
+
+model Patrimonio {
+  id           String   @id @default(uuid())
+  contaId      String
+  conta        Conta    @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  dataRegistro DateTime
+  ativos       Float
+  dividas      Float
+}
+
+model Recompensa {
+  id        String   @id @default(uuid())
+  contaId   String
+  conta     Conta    @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  tipo      String   // jogo | real
+  condicao  String
+  descricao String
+  status    String   @default("bloqueada") // bloqueada | disponivel | resgatada
+  criadoEm  DateTime @default(now())
+}
+
+model RevisaoSemanal {
+  id                    String   @id @default(uuid())
+  metaId                String
+  meta                  Meta     @relation(fields: [metaId], references: [id], onDelete: Cascade)
+  numeroSemana          Int
+  tarefasConcluidas     String   // JSON stringified: array<string> (ids)
+  tarefasNaoConcluidas  String   // JSON stringified: array<string> (ids)
+  patrimonioAtual       Float
+  percentualChanceMeta  Float
+  recomendacaoTexto     String
+  criadoEm              DateTime @default(now())
+
+  @@unique([metaId, numeroSemana])
+}

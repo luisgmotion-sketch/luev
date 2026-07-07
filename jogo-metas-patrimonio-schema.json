@@ -1,0 +1,275 @@
+{
+  "app": "jogo_metas_patrimonio",
+  "versao_escopo": "1.0",
+  "descricao": "Schema de dados e contratos de IA do jogo 2D de metas financeiras e patrimonio. Uso: referencia para geracao de codigo (Claude, Codex, Antigravity, etc).",
+
+  "modos_jogo": ["solo", "casal", "socios"],
+
+  "entidades": {
+    "Usuario": {
+      "id": "string (uuid)",
+      "grupo_id": "string (uuid) - liga os 2 usuarios quando modo = casal ou socios",
+      "nome": "string",
+      "idade": "number",
+      "modo_jogo": "enum: solo | casal | socios",
+      "papel": "enum: comercial | conteudo | operacao | misto",
+      "tempo_disponivel_semana_horas": "number",
+      "leads_abordaveis_por_dia": "number",
+      "tipos_conteudo_possiveis": "array<string> ex: ['reels','stories','carrossel','texto']",
+      "renda_mensal_media": "number",
+      "criado_em": "datetime"
+    },
+
+    "DadosNegocio": {
+      "id": "string (uuid)",
+      "usuario_id_ou_grupo_id": "string (uuid)",
+      "nicho": "string",
+      "ticket_medio": "number",
+      "taxa_conversao_lead_venda": "number (0-1)",
+      "canal_principal_aquisicao": "enum: instagram | indicacao | prospeccao_ativa | trafego_pago | outro",
+      "ciclo_medio_venda_dias": "number",
+      "atualizado_em": "datetime"
+    },
+
+    "Meta": {
+      "id": "string (uuid)",
+      "grupo_id_ou_usuario_id": "string (uuid)",
+      "valor_alvo": "number (definido pelo usuario, padrao de teste = 4000)",
+      "mes_referencia": "string (formato YYYY-MM)",
+      "data_inicio": "date",
+      "data_fim": "date",
+      "status": "enum: em_andamento | concluida | nao_atingida | encerrada",
+      "criado_em": "datetime"
+    },
+
+    "Trajetoria": {
+      "id": "string (uuid)",
+      "meta_id": "string (uuid)",
+      "gerada_por": "enum: ia | manual",
+      "gerada_em": "datetime",
+      "semanas": "array<TrajetoriaSemana>"
+    },
+
+    "TrajetoriaSemana": {
+      "numero_semana": "number (1-5)",
+      "data_inicio": "date",
+      "data_fim": "date",
+      "leads_previstos": "number",
+      "conteudos_previstos": "number",
+      "posts_previstos": "number",
+      "follow_ups_previstos": "number",
+      "vendas_previstas": "number",
+      "responsavel_usuario_id": "string (uuid) | 'ambos'",
+      "justificativa_ia": "string, curta, explica o porque desse numero nessa semana"
+    },
+
+    "Tarefa": {
+      "id": "string (uuid)",
+      "trajetoria_semana_numero": "number",
+      "tipo": "enum: lead | conteudo | post | follow_up | venda",
+      "valor_minimo": "number",
+      "responsavel_usuario_id": "string (uuid) | 'ambos'",
+      "status": "enum: pendente | parcial | concluida"
+    },
+
+    "CheckIn": {
+      "id": "string (uuid)",
+      "tarefa_id": "string (uuid)",
+      "usuario_id": "string (uuid)",
+      "data": "date",
+      "valor_realizado": "number",
+      "observacao": "string opcional"
+    },
+
+    "Patrimonio": {
+      "id": "string (uuid)",
+      "usuario_id_ou_grupo_id": "string (uuid)",
+      "data_registro": "date",
+      "ativos": "number",
+      "dividas": "number",
+      "liquido": "number (calculado: ativos - dividas)"
+    },
+
+    "Recompensa": {
+      "id": "string (uuid)",
+      "grupo_id_ou_usuario_id": "string (uuid)",
+      "tipo": "enum: jogo | real",
+      "condicao": "string ex: 'bater meta semanal', 'bater meta mensal'",
+      "descricao": "string ex: 'jantar fora', 'skin nova do personagem'",
+      "status": "enum: bloqueada | disponivel | resgatada"
+    },
+
+    "Localizacao": {
+      "id": "string (uuid)",
+      "usuario_id": "string (uuid)",
+      "latitude": "number",
+      "longitude": "number",
+      "ponto_no_mapa_percentual": "number (0-100, posicao do personagem no trajeto do mes)",
+      "atualizado_em": "datetime, atualizado apenas apos eventos do jogo (checkin), nao e rastreamento continuo"
+    },
+
+    "RevisaoSemanal": {
+      "id": "string (uuid)",
+      "meta_id": "string (uuid)",
+      "numero_semana": "number",
+      "tarefas_concluidas": "array<string> (ids)",
+      "tarefas_nao_concluidas": "array<string> (ids)",
+      "patrimonio_atual": "number",
+      "percentual_chance_meta": "number (0-150)",
+      "recomendacao_texto": "string, gerado automaticamente"
+    }
+  },
+
+  "contrato_ia_trajetoria": {
+    "descricao": "Contrato de entrada e saida do motor de IA que gera e replaneja a trajetoria ate a meta.",
+    "input_schema": {
+      "meta_valor": "number",
+      "mes_referencia": "string YYYY-MM",
+      "data_atual": "date",
+      "dados_negocio": {
+        "ticket_medio": "number",
+        "taxa_conversao": "number",
+        "ciclo_medio_venda_dias": "number",
+        "canal_principal": "string"
+      },
+      "usuarios": [
+        {
+          "id": "string",
+          "papel": "string",
+          "tempo_disponivel_semana_horas": "number",
+          "leads_abordaveis_por_dia": "number"
+        }
+      ],
+      "historico_meses_anteriores": "array<{mes, meta_valor, valor_atingido}> opcional",
+      "progresso_semana_atual": "array<{tarefa_tipo, valor_realizado}> opcional, usado no replanejamento"
+    },
+    "output_schema": {
+      "trajetoria": "array<TrajetoriaSemana>",
+      "resumo": "string, explicacao geral da logica usada",
+      "alertas": "array<string> opcional, ex: 'ritmo atual insuficiente, ajuste sugerido'"
+    },
+    "exemplo_input": {
+      "meta_valor": 4000,
+      "mes_referencia": "2026-07",
+      "data_atual": "2026-07-07",
+      "dados_negocio": {
+        "ticket_medio": 500,
+        "taxa_conversao": 0.2,
+        "ciclo_medio_venda_dias": 12,
+        "canal_principal": "prospeccao_ativa"
+      },
+      "usuarios": [
+        { "id": "user_1", "papel": "comercial", "tempo_disponivel_semana_horas": 15, "leads_abordaveis_por_dia": 4 },
+        { "id": "user_2", "papel": "conteudo", "tempo_disponivel_semana_horas": 10, "leads_abordaveis_por_dia": 1 }
+      ],
+      "historico_meses_anteriores": [
+        { "mes": "2026-06", "meta_valor": 3500, "valor_atingido": 3100 }
+      ],
+      "progresso_semana_atual": []
+    },
+    "exemplo_output": {
+      "trajetoria": [
+        {
+          "numero_semana": 1,
+          "data_inicio": "2026-07-01",
+          "data_fim": "2026-07-07",
+          "leads_previstos": 12,
+          "conteudos_previstos": 3,
+          "posts_previstos": 3,
+          "follow_ups_previstos": 0,
+          "vendas_previstas": 1,
+          "responsavel_usuario_id": "user_1",
+          "justificativa_ia": "Ciclo de venda de 12 dias exige prospeccao concentrada no inicio do mes para dar tempo de fechar ate o fim."
+        },
+        {
+          "numero_semana": 2,
+          "data_inicio": "2026-07-08",
+          "data_fim": "2026-07-14",
+          "leads_previstos": 12,
+          "conteudos_previstos": 3,
+          "posts_previstos": 3,
+          "follow_ups_previstos": 4,
+          "vendas_previstas": 2,
+          "responsavel_usuario_id": "user_1",
+          "justificativa_ia": "Leads da semana 1 comecam a amadurecer, follow-up entra em cena."
+        },
+        {
+          "numero_semana": 3,
+          "data_inicio": "2026-07-15",
+          "data_fim": "2026-07-21",
+          "leads_previstos": 8,
+          "conteudos_previstos": 2,
+          "posts_previstos": 2,
+          "follow_ups_previstos": 6,
+          "vendas_previstas": 3,
+          "responsavel_usuario_id": "ambos",
+          "justificativa_ia": "Foco muda de prospeccao para fechamento, reduz volume de novos leads."
+        },
+        {
+          "numero_semana": 4,
+          "data_inicio": "2026-07-22",
+          "data_fim": "2026-07-28",
+          "leads_previstos": 6,
+          "conteudos_previstos": 2,
+          "posts_previstos": 2,
+          "follow_ups_previstos": 6,
+          "vendas_previstas": 2,
+          "responsavel_usuario_id": "ambos",
+          "justificativa_ia": "Ultima semana, prioridade total em fechar leads ja aquecidos para bater a meta."
+        }
+      ],
+      "resumo": "Distribuicao concentra prospeccao nas 2 primeiras semanas por causa do ciclo de venda de 12 dias, deslocando o fechamento para a segunda metade do mes.",
+      "alertas": []
+    }
+  },
+
+  "calculo_probabilidade": {
+    "formula_mvp": "ritmo_esperado = (dias_passados_no_mes / dias_totais_do_mes) * meta_valor; progresso_real = soma(vendas_realizadas * ticket_medio); percentual_chance = (progresso_real / ritmo_esperado) * 100, limitado entre 0 e 150",
+    "faixas": {
+      "acima_100": "no ritmo de passar a meta",
+      "entre_70_100": "dentro do possivel, precisa de atencao",
+      "abaixo_70": "alerta, mostrar recomendacao de ajuste"
+    },
+    "exemplo": {
+      "dias_passados_no_mes": 7,
+      "dias_totais_do_mes": 31,
+      "meta_valor": 4000,
+      "ritmo_esperado": 903.2,
+      "progresso_real": 500,
+      "percentual_chance": 55.4,
+      "interpretacao": "abaixo_70"
+    }
+  },
+
+  "exemplo_dados_completo": {
+    "grupo_id": "grupo_001",
+    "modo_jogo": "casal",
+    "usuarios": [
+      {
+        "id": "user_1",
+        "nome": "Usuario 1",
+        "papel": "comercial",
+        "tempo_disponivel_semana_horas": 15,
+        "leads_abordaveis_por_dia": 4
+      },
+      {
+        "id": "user_2",
+        "nome": "Usuario 2",
+        "papel": "conteudo",
+        "tempo_disponivel_semana_horas": 10,
+        "leads_abordaveis_por_dia": 1
+      }
+    ],
+    "meta_ativa": {
+      "id": "meta_2026_07",
+      "valor_alvo": 4000,
+      "mes_referencia": "2026-07",
+      "status": "em_andamento"
+    },
+    "patrimonio_atual": {
+      "ativos": 12000,
+      "dividas": 2000,
+      "liquido": 10000
+    }
+  }
+}
